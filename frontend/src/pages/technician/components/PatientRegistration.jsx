@@ -78,23 +78,21 @@ const PatientRegistration = () => {
           <h3 className="section-title">Personal Details</h3>
           <div className="form-row">
             <div className="form-group">
-              <label>First Name*</label>
+              <label>First Name</label>
               <input
                 name="first_name"
                 placeholder="Enter first name"
                 value={form.first_name}
                 onChange={handleChange}
-                required
               />
             </div>
             <div className="form-group">
-              <label>Last Name*</label>
+              <label>Last Name</label>
               <input
                 name="last_name"
                 placeholder="Enter last name"
                 value={form.last_name}
                 onChange={handleChange}
-                required
               />
             </div>
           </div>
@@ -127,20 +125,18 @@ const PatientRegistration = () => {
           <h3 className="section-title">Contact Details</h3>
           <div className="form-row">
             <div className="form-group">
-              <label>Mobile*</label>
+              <label>Mobile</label>
               <input
                 name="mobile"
                 placeholder="10-digit mobile number"
                 value={form.mobile}
                 onChange={handleChange}
-                required
               />
             </div>
             <div className="form-group">
               <label>Email</label>
               <input
                 name="email"
-                type="email"
                 placeholder="patient@example.com"
                 value={form.email}
                 onChange={handleChange}

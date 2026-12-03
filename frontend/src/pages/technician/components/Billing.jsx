@@ -1,29 +1,80 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { searchPatientsAsTechnician, getAllPatientBookings, payBooking } from '../../../api/technician';
 import './Billing.css';
-
-// ─── Helper: load/save recent patients ──────────────────────────
-const RECENT_KEY = 'recentPatients_technician_billing';
-const MAX_RECENT = 10;
-
-const loadRecentPatients = () => {
-  try {
-    const data = localStorage.getItem(RECENT_KEY);
-    return data ? JSON.parse(data) : [];
-  } catch {
-    return [];
-  }
-};
-
-const saveRecentPatients = (list) => {
-  try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
-  } catch {}
-};
 
 // ─── Constants for invoice ──────────────────────────────────────
 const headerSrc = `${window.location.origin}/header.png`;
 const signatureSrc = `${window.location.origin}/signature.jpeg`;
+
+// ─── Date Helpers ───────────────────────────────────────────────
+const toYMD = (d) => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+const startOfWeek = (d) => {
+  const day = d.getDay();
+  const diff = (day + 6) % 7;
+  const s = new Date(d);
+  s.setDate(s.getDate() - diff);
+  s.setHours(0, 0, 0, 0);
+  return s;
+};
+
+const DATE_PRESETS = [
+  { key: 'today', label: 'Today' },
+  { key: 'yesterday', label: 'Yesterday' },
+  { key: 'week', label: 'This Week' },
+  { key: 'month', label: 'This Month' },
+  { key: 'custom', label: 'Custom Range' },
+];
+
+const computeRange = (preset, customStart, customEnd) => {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  switch (preset) {
+    case 'today':
+      return { start: toYMD(today), end: toYMD(today) };
+    case 'yesterday': {
+      const y = new Date(today);
+      y.setDate(y.getDate() - 1);
+      return { start: toYMD(y), end: toYMD(y) };
+    }
+    case 'week':
+      return { start: toYMD(startOfWeek(today)), end: toYMD(today) };
+    case 'month': {
+      const m = new Date(today.getFullYear(), today.getMonth(), 1);
+      return { start: toYMD(m), end: toYMD(today) };
+    }
+    case 'custom':
+      return { start: customStart || '', end: customEnd || '' };
+    default:
+      return { start: '', end: '' };
+  }
+};
+
+const toLocalYMD = (iso) => {
+  if (!iso) return '';
+  if (typeof iso === 'string' && iso.length >= 10) {
+    return iso.slice(0, 10);
+  }
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return toYMD(d);
+};
+
+const formatDate = (iso) => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+  });
+};
 
 const escapeHtml = (val) =>
   String(val ?? '').replace(/[&<>"']/g, (c) => {
@@ -32,14 +83,16 @@ const escapeHtml = (val) =>
   });
 
 const Billing = () => {
+  // ---- Date Filter State ----
+  const [datePreset, setDatePreset] = useState('today');
+  const [customStart, setCustomStart] = useState('');
+  const [customEnd, setCustomEnd] = useState('');
+
   // ---- Patient ----
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [isSearching, setIsSearching] = useState(false);
-
-  // ---- Recent patients ----
-  const [recentPatients, setRecentPatients] = useState(loadRecentPatients);
 
   // ---- Bookings ----
   const [bookings, setBookings] = useState([]);
@@ -56,25 +109,41 @@ const Billing = () => {
   const [showInvoice, setShowInvoice] = useState(false);
   const [invoiceData, setInvoiceData] = useState(null);
 
-  // ---- Debounced patient search ----
+  const dateRange = useMemo(
+    () => computeRange(datePreset, customStart, customEnd),
+    [datePreset, customStart, customEnd]
+  );
+
+  // ---- Fetch patients based on Date Filter and Search Query ----
   useEffect(() => {
-    if (!searchQuery.trim()) {
+    if (datePreset === 'custom' && (!customStart || !customEnd)) {
       setSearchResults([]);
       return;
     }
+
     setIsSearching(true);
     const timer = setTimeout(() => {
-      searchPatientsAsTechnician(searchQuery)
-        .then(results => {
-          setSearchResults(Array.isArray(results) ? results : []);
+      searchPatientsAsTechnician(searchQuery.trim(), dateRange.start, dateRange.end)
+        .then((results) => {
+          const list = Array.isArray(results) ? results : results?.data || [];
+          
+          const filtered = list.filter((p) => {
+            const pDate = toLocalYMD(p.created_at);
+            if (!pDate) return false;
+            if (dateRange.start && pDate < dateRange.start) return false;
+            if (dateRange.end && pDate > dateRange.end) return false;
+            return true;
+          });
+          
+          setSearchResults(filtered);
           setIsSearching(false);
         })
         .catch(() => setIsSearching(false));
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchQuery]);
+  }, [searchQuery, datePreset, customStart, customEnd, dateRange.start, dateRange.end]);
 
-  // ---- Select patient → fetch bookings (using getAllPatientBookings) ----
+  // ---- Select patient → fetch bookings ----
   const handlePatientSelect = async (patient) => {
     setSelectedPatient(patient);
     setSearchQuery('');
@@ -85,13 +154,6 @@ const Billing = () => {
     setSuccess('');
     setPaidAmount('');
     setLoading(true);
-
-    setRecentPatients(prev => {
-      const filtered = prev.filter(p => p.id !== patient.id);
-      const updated = [patient, ...filtered].slice(0, MAX_RECENT);
-      saveRecentPatients(updated);
-      return updated;
-    });
 
     try {
       const res = await getAllPatientBookings(patient.id);
@@ -109,7 +171,6 @@ const Billing = () => {
     }
   };
 
-  // ---- Refresh bookings (manual reload) ----
   const handleRefresh = () => {
     if (selectedPatient) {
       handlePatientSelect(selectedPatient);
@@ -129,7 +190,6 @@ const Billing = () => {
     setInvoiceData(null);
   };
 
-  // ---- Build invoice data from a booking ----
   const buildInvoiceDataFromBooking = (booking) => {
     return {
       invoiceNo: `INV-${booking.booking_id}-${Date.now()}`,
@@ -143,24 +203,7 @@ const Billing = () => {
     };
   };
 
-  // ---- Build invoice data from multiple bookings ----
-  const buildInvoiceDataFromBookings = (bookingsList) => {
-    const totalDue = bookingsList.reduce((sum, b) => sum + (b.total_amount || 0), 0);
-    const paidAmount = bookingsList.reduce((sum, b) => sum + (b.paid_amount || 0), 0);
-    const balance = totalDue - paidAmount;
-    return {
-      invoiceNo: `INV-${Date.now()}`,
-      date: new Date(),
-      patient: selectedPatient,
-      bookings: bookingsList,
-      totalDue,
-      paidAmount,
-      balance,
-      paymentMode: bookingsList[0]?.payment_mode || 'Cash',
-    };
-  };
-
-  // ---- Submit payment (no claim needed – backend accepts any technician) ----
+  // ---- Submit payment ----
   const handleSubmit = async () => {
     if (!selectedBookingOption) {
       alert('Please select a booking or "All".');
@@ -173,18 +216,19 @@ const Billing = () => {
       return;
     }
 
-    let targetBookings = [];
+    let targetBookingIds = [];
     if (selectedBookingOption === 'all') {
-      targetBookings = bookings;
+      targetBookingIds = bookings.map(b => b.booking_id);
     } else {
       const booking = bookings.find(b => b.booking_id === parseInt(selectedBookingOption));
       if (!booking) {
         alert('Selected booking not found.');
         return;
       }
-      targetBookings = [booking];
+      targetBookingIds = [booking.booking_id];
     }
 
+    const targetBookings = bookings.filter(b => targetBookingIds.includes(b.booking_id));
     const totalDue = targetBookings.reduce((sum, b) => sum + (b.total_amount || 0), 0);
     if (paid > totalDue) {
       alert(`Total due is ₹${totalDue.toFixed(2)}. You cannot pay more than that.`);
@@ -196,7 +240,6 @@ const Billing = () => {
     setSuccess('');
 
     try {
-      // ─── Process payment directly ─────────────────────────────
       let remaining = paid;
       for (const booking of targetBookings) {
         if (remaining <= 0) break;
@@ -208,18 +251,35 @@ const Billing = () => {
         }
       }
 
-      // Refresh bookings after payment
-      await handlePatientSelect(selectedPatient);
+      const freshResponse = await getAllPatientBookings(selectedPatient.id);
+      const freshData = freshResponse.data;
+      const freshBookings = freshData.bookings || [];
 
-      // Build invoice data from the updated bookings
-      const updatedTargetBookings = targetBookings.map(b => {
-        const updated = bookings.find(ub => ub.booking_id === b.booking_id);
-        return updated || b;
-      });
+      setBookings(freshBookings);
 
-      setInvoiceData(buildInvoiceDataFromBookings(updatedTargetBookings));
+      const selectedFreshBookings = freshBookings.filter(b =>
+        targetBookingIds.includes(b.booking_id)
+      );
+
+      const totalDueFresh = selectedFreshBookings.reduce((sum, b) => sum + (b.total_amount || 0), 0);
+      const paidFresh = selectedFreshBookings.reduce((sum, b) => sum + (b.paid_amount || 0), 0);
+      const balanceFresh = totalDueFresh - paidFresh;
+
+      const invoiceDataToShow = {
+        invoiceNo: `INV-${selectedPatient.id}-${Date.now()}`,
+        date: new Date(),
+        patient: selectedPatient,
+        bookings: selectedFreshBookings,
+        totalDue: totalDueFresh,
+        paidAmount: paidFresh,
+        balance: balanceFresh,
+        paymentMode: paymentMode,
+      };
+
+      setInvoiceData(invoiceDataToShow);
       setShowInvoice(true);
 
+      setPaidAmount('');
       setSuccess('✅ Payment recorded successfully.');
     } catch (err) {
       setError('Payment failed. Please try again.');
@@ -229,14 +289,12 @@ const Billing = () => {
     }
   };
 
-  // ---- Handle "Download Invoice" for a paid booking ----
   const handleDownloadInvoice = (booking) => {
     const data = buildInvoiceDataFromBooking(booking);
     setInvoiceData(data);
     setShowInvoice(true);
   };
 
-  // ---- Invoice functions ----
   const buildInvoiceHtml = (data) => {
     const { invoiceNo, date, patient, bookings, totalDue, paidAmount, balance, paymentMode } = data;
 
@@ -349,21 +407,18 @@ const Billing = () => {
     iframe.contentWindow.onafterprint = () => document.body.removeChild(iframe);
   };
 
-  // ---- Get selected data for display ----
   const getSelectedData = () => {
     if (!selectedBookingOption) return { tests: [], total: 0, bookings: [], paidAmount: 0, balance: 0 };
     if (selectedBookingOption === 'all') {
       const allTests = [];
       let total = 0;
       let totalPaid = 0;
-      let totalBalance = 0;
       bookings.forEach(b => {
         allTests.push(...b.tests);
         total += b.total_amount || 0;
         totalPaid += b.paid_amount || 0;
-        totalBalance += b.balance || 0;
       });
-      return { tests: allTests, total, bookings, paidAmount: totalPaid, balance: totalBalance };
+      return { tests: allTests, total, bookings, paidAmount: totalPaid, balance: total - totalPaid };
     } else {
       const booking = bookings.find(b => b.booking_id === parseInt(selectedBookingOption));
       if (!booking) return { tests: [], total: 0, bookings: [], paidAmount: 0, balance: 0 };
@@ -372,7 +427,7 @@ const Billing = () => {
         total: booking.total_amount || 0,
         bookings: [booking],
         paidAmount: booking.paid_amount || 0,
-        balance: booking.balance || 0,
+        balance: (booking.total_amount || 0) - (booking.paid_amount || 0),
       };
     }
   };
@@ -387,7 +442,63 @@ const Billing = () => {
         <p>Select a patient, choose a booking, and complete payment.</p>
       </div>
 
-      {/* Patient Search */}
+      {/* Date Filter Section */}
+      <section className="date-filter-section" style={{ marginBottom: '1.5rem', padding: '1rem', background: '#f9fafb', borderRadius: '8px', border: '1px solid #e5e7eb' }}>
+        <label className="section-label" style={{ display: 'block', marginBottom: '0.5rem', fontWeight: 600 }}>📅 Patient Registration Date</label>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
+          {DATE_PRESETS.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              style={{
+                padding: '0.4rem 0.8rem',
+                border: `1px solid ${datePreset === p.key ? '#2563eb' : '#d1d5db'}`,
+                background: datePreset === p.key ? '#2563eb' : '#fff',
+                color: datePreset === p.key ? '#fff' : '#374151',
+                borderRadius: '6px',
+                cursor: 'pointer',
+                fontSize: '0.9rem',
+              }}
+              onClick={() => setDatePreset(p.key)}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+
+        {datePreset === 'custom' && (
+          <div style={{ display: 'flex', gap: '1rem', marginTop: '0.5rem' }}>
+            <label style={{ display: 'flex', flexDirection: 'column', fontSize: '0.85rem' }}>
+              Start
+              <input
+                type="date"
+                value={customStart}
+                max={customEnd || undefined}
+                onChange={(e) => setCustomStart(e.target.value)}
+                style={{ padding: '0.4rem', border: '1px solid #d1d5db', borderRadius: '4px' }}
+              />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', fontSize: '0.85rem' }}>
+              End
+              <input
+                type="date"
+                value={customEnd}
+                min={customStart || undefined}
+                onChange={(e) => setCustomEnd(e.target.value)}
+                style={{ padding: '0.4rem', border: '1px solid #d1d5db', borderRadius: '4px' }}
+              />
+            </label>
+          </div>
+        )}
+
+        {dateRange.start && dateRange.end && (
+          <div style={{ fontSize: '0.85rem', color: '#6b7280', marginTop: '0.5rem' }}>
+            Showing patients registered between <strong>{dateRange.start}</strong> and <strong>{dateRange.end}</strong>
+          </div>
+        )}
+      </section>
+
+      {/* Patient Selection */}
       <section className="patient-section">
         <label className="section-label">👤 Patient</label>
         {selectedPatient ? (
@@ -397,7 +508,7 @@ const Billing = () => {
               <span className="patient-meta">
                 (ID: {selectedPatient.patient_id} | {selectedPatient.mobile})
               </span>
-              <button className="refresh-btn" onClick={handleRefresh} title="Refresh bookings">
+              <button className="refresh-btn" onClick={handleRefresh} title="Refresh bookings" style={{ marginLeft: '10px', background: 'transparent', border: 'none', cursor: 'pointer' }}>
                 🔄
               </button>
             </span>
@@ -407,36 +518,41 @@ const Billing = () => {
           <div className="search-container">
             <input
               type="text"
-              placeholder="Search by name, ID, or mobile..."
+              placeholder="Search by name, patient ID, or mobile..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="search-input"
             />
             {isSearching && <span className="search-spinner">⏳</span>}
+
             {searchResults.length > 0 && (
               <ul className="search-results">
-                {searchResults.map(p => (
+                {searchResults.map((p) => (
                   <li key={p.id} onClick={() => handlePatientSelect(p)}>
-                    {p.first_name} {p.last_name} ({p.patient_id}) - {p.mobile}
+                    <div className="patient-row-main">
+                      <strong>
+                        {p.first_name} {p.last_name}
+                      </strong>
+                      <span className="patient-row-id">({p.patient_id})</span>
+                    </div>
+                    <div className="patient-row-meta">
+                      📱 {p.mobile || '—'}
+                      {'  •  '}
+                      🎂 {p.age != null ? `${p.age}y` : '—'}
+                      {' / '}
+                      {p.gender || '—'}
+                      {'  •  '}
+                      📅 Reg: {formatDate(p.created_at)}
+                    </div>
                   </li>
                 ))}
               </ul>
             )}
-            {searchQuery && !isSearching && searchResults.length === 0 && (
-              <div className="no-results">No patients found</div>
-            )}
 
-            {/* Recent patients */}
-            {!searchQuery && recentPatients.length > 0 && (
-              <div className="recent-patients">
-                <div className="recent-label">🕒 Recent Patients</div>
-                <ul className="recent-list">
-                  {recentPatients.map(p => (
-                    <li key={p.id} onClick={() => handlePatientSelect(p)}>
-                      {p.first_name} {p.last_name} ({p.patient_id})
-                    </li>
-                  ))}
-                </ul>
+            {!isSearching && searchResults.length === 0 && (
+              <div className="no-results">
+                No patients registered in the selected date range
+                {searchQuery ? ' matching your search' : ''}.
               </div>
             )}
           </div>
@@ -514,7 +630,7 @@ const Billing = () => {
                     </tr>
                     <tr>
                       <td colSpan="3" style={{ textAlign: 'right' }}><strong>Balance:</strong></td>
-                      <td><strong>₹{existingBalance.toFixed(2)}</strong></td>
+                      <td><strong>₹{(total - existingPaid).toFixed(2)}</strong></td>
                     </tr>
                   </tfoot>
                 </table>

@@ -358,3 +358,86 @@
     padding: 14px 20px;
   }
 }
+/* ===== Date filter ===== */
+.date-filter-section {
+  margin-bottom: 1.25rem;
+  padding: 1rem;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+.date-preset-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.date-preset-btn {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid #d1d5db;
+  background: #fff;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  transition: all 0.15s ease;
+}
+.date-preset-btn:hover { background: #f3f4f6; }
+.date-preset-btn.active {
+  background: #2563eb;
+  color: #fff;
+  border-color: #2563eb;
+}
+
+.custom-range {
+  display: flex;
+  gap: 1rem;
+  margin: 0.75rem 0;
+  flex-wrap: wrap;
+}
+.custom-range label {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.85rem;
+  color: #4b5563;
+  gap: 0.25rem;
+}
+.custom-range input[type="date"] {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+}
+
+.date-range-hint {
+  font-size: 0.85rem;
+  color: #6b7280;
+  margin-top: 0.5rem;
+}
+
+/* ===== Patient result rows ===== */
+.search-results li {
+  padding: 0.6rem 0.75rem;
+  cursor: pointer;
+  border-bottom: 1px solid #f0f0f0;
+}
+.search-results li:hover { background: #f9fafb; }
+.patient-row-main {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+.patient-row-id { color: #6b7280; font-size: 0.85rem; }
+.patient-row-meta {
+  font-size: 0.8rem;
+  color: #6b7280;
+  margin-top: 0.2rem;
+}
+
+/* ===== Summary stats ===== */
+.summary-stats {
+  display: flex;
+  gap: 1.5rem;
+  margin: 0.5rem 0 0.75rem;
+  font-size: 0.95rem;
+}

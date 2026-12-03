@@ -1,0 +1,284 @@
+
+=== Registered Routes ===
+static: {'OPTIONS', 'GET', 'HEAD'} /static/<path:filename>
+receptionist.dashboard: {'OPTIONS', 'GET', 'HEAD'} /api/receptionist/dashboard
+receptionist.search_patients: {'OPTIONS', 'GET', 'HEAD'} /api/receptionist/patients/search
+receptionist.register_patient: {'POST', 'OPTIONS'} /api/receptionist/patients
+receptionist.get_tests: {'OPTIONS', 'GET', 'HEAD'} /api/receptionist/tests
+receptionist.create_booking: {'POST', 'OPTIONS'} /api/receptionist/bookings
+receptionist.update_booking_status: {'OPTIONS', 'PUT'} /api/receptionist/bookings/<int:booking_id>/status
+receptionist.add_finance_entry: {'POST', 'OPTIONS'} /api/receptionist/finance
+receptionist.get_finance_entries: {'OPTIONS', 'GET', 'HEAD'} /api/receptionist/finance
+receptionist.add_camp_budget: {'POST', 'OPTIONS'} /api/receptionist/camp-budget
+receptionist.get_camp_budgets: {'OPTIONS', 'GET', 'HEAD'} /api/receptionist/camp-budget
+receptionist.add_camp_patient: {'POST', 'OPTIONS'} /api/receptionist/camp-patient
+receptionist.get_camp_patients: {'OPTIONS', 'GET', 'HEAD'} /api/receptionist/camp-patient
+receptionist.get_upcoming_camps: {'OPTIONS', 'GET', 'HEAD'} /api/receptionist/upcoming-camps
+receptionist.get_invoice: {'OPTIONS', 'GET', 'HEAD'} /api/receptionist/bookings/<int:booking_id>/invoice
+technician.claim_appointment: {'OPTIONS', 'PATCH'} /api/technician/appointments/<int:appointment_id>/claim
+technician.dashboard: {'OPTIONS', 'GET', 'HEAD'} /api/technician/dashboard
+technician.dashboard_patients_today: {'OPTIONS', 'GET', 'HEAD'} /api/technician/dashboard/patients-today
+technician.dashboard_tests_today: {'OPTIONS', 'GET', 'HEAD'} /api/technician/dashboard/tests-today
+technician.dashboard_completed_today: {'OPTIONS', 'GET', 'HEAD'} /api/technician/dashboard/completed-today
+technician.dashboard_pending_today: {'OPTIONS', 'GET', 'HEAD'} /api/technician/dashboard/pending-today
+technician.dashboard_invoices_today: {'OPTIONS', 'GET', 'HEAD'} /api/technician/dashboard/invoices-today
+technician.dashboard_revenue_today: {'OPTIONS', 'GET', 'HEAD'} /api/technician/dashboard/revenue-today
+technician.register_patient: {'POST', 'OPTIONS'} /api/technician/patients
+technician.search_patients: {'OPTIONS', 'GET', 'HEAD'} /api/technician/patients
+technician.get_patient_booking: {'OPTIONS', 'GET', 'HEAD'} /api/technician/patients/<int:patient_id>/pending-booking
+technician.get_patient_bookings: {'OPTIONS', 'GET', 'HEAD'} /api/technician/patients/<int:patient_id>/bookings
+technician.get_all_patient_bookings: {'OPTIONS', 'GET', 'HEAD'} /api/technician/patients/<int:patient_id>/all-bookings
+technician.get_tests: {'OPTIONS', 'GET', 'HEAD'} /api/technician/tests
+technician.create_booking: {'POST', 'OPTIONS'} /api/technician/bookings
+technician.tests_queue: {'OPTIONS', 'GET', 'HEAD'} /api/technician/tests-queue
+technician.collect_sample: {'POST', 'OPTIONS'} /api/technician/samples
+technician.get_booking_tests: {'OPTIONS', 'GET', 'HEAD'} /api/technician/bookings/<int:booking_id>/tests
+technician.save_report: {'POST', 'OPTIONS'} /api/technician/reports
+technician.list_reports: {'OPTIONS', 'GET', 'HEAD'} /api/technician/reports
+technician.upload_report_file: {'OPTIONS', 'PUT'} /api/technician/reports/<int:report_id>/upload
+technician.get_invoice: {'OPTIONS', 'GET', 'HEAD'} /api/technician/bookings/<int:booking_id>/invoice
+technician.get_appointment_result: {'OPTIONS', 'GET', 'HEAD'} /api/technician/appointments/<int:appointment_id>/result
+technician.submit_appointment_result: {'POST', 'OPTIONS'} /api/technician/appointments/<int:appointment_id>/result
+technician.update_booking_tests: {'OPTIONS', 'PUT'} /api/technician/bookings/<int:booking_id>/tests
+technician.pay_booking: {'OPTIONS', 'PATCH'} /api/technician/bookings/<int:booking_id>/pay
+admin.dashboard: {'OPTIONS', 'GET', 'HEAD'} /api/admin/dashboard
+admin.get_patients: {'OPTIONS', 'GET', 'HEAD'} /api/admin/patients
+admin.get_revenue: {'OPTIONS', 'GET', 'HEAD'} /api/admin/revenue
+admin.get_completed_tests: {'OPTIONS', 'GET', 'HEAD'} /api/admin/completed-tests
+admin.get_pending_tests: {'OPTIONS', 'GET', 'HEAD'} /api/admin/pending-tests
+admin.get_total_tests: {'OPTIONS', 'GET', 'HEAD'} /api/admin/total-tests
+admin.list_tests: {'OPTIONS', 'GET', 'HEAD'} /api/admin/tests
+admin.create_test: {'POST', 'OPTIONS'} /api/admin/tests
+admin.update_test: {'OPTIONS', 'PUT'} /api/admin/tests/<int:test_id>
+admin.delete_test: {'DELETE', 'OPTIONS'} /api/admin/tests/<int:test_id>
+admin.list_laboratories: {'OPTIONS', 'GET', 'HEAD'} /api/admin/laboratories
+admin.create_laboratory: {'POST', 'OPTIONS'} /api/admin/laboratories
+admin.update_laboratory: {'OPTIONS', 'PUT'} /api/admin/laboratories/<int:lab_id>
+admin.delete_laboratory: {'DELETE', 'OPTIONS'} /api/admin/laboratories/<int:lab_id>
+admin.list_users: {'OPTIONS', 'GET', 'HEAD'} /api/admin/users
+admin.create_user: {'POST', 'OPTIONS'} /api/admin/users
+admin.update_user: {'OPTIONS', 'PUT'} /api/admin/users/<int:user_id>
+admin.delete_user: {'DELETE', 'OPTIONS'} /api/admin/users/<int:user_id>
+admin.search_patients: {'OPTIONS', 'GET', 'HEAD'} /api/admin/patients/search
+admin.get_patient_details: {'OPTIONS', 'GET', 'HEAD'} /api/admin/patients/<int:patient_id>/details
+admin.get_report_details: {'OPTIONS', 'GET', 'HEAD'} /api/admin/reports/<int:report_id>
+admin.get_patient_payments: {'OPTIONS', 'GET', 'HEAD'} /api/admin/payments/patient/<int:patient_id>
+admin.get_invoice: {'OPTIONS', 'GET', 'HEAD'} /api/admin/bookings/<int:booking_id>/invoice
+login: {'POST', 'OPTIONS'} /api/login
+me: {'OPTIONS', 'GET', 'HEAD'} /api/me
+==========================
+
+ * Serving Flask app 'app'
+ * Debug mode: on
+
+=== Registered Routes ===
+static: {'OPTIONS', 'GET', 'HEAD'} /static/<path:filename>
+receptionist.dashboard: {'OPTIONS', 'GET', 'HEAD'} /api/receptionist/dashboard
+receptionist.search_patients: {'OPTIONS', 'GET', 'HEAD'} /api/receptionist/patients/search
+receptionist.register_patient: {'OPTIONS', 'POST'} /api/receptionist/patients
+receptionist.get_tests: {'OPTIONS', 'GET', 'HEAD'} /api/receptionist/tests
+receptionist.create_booking: {'OPTIONS', 'POST'} /api/receptionist/bookings
+receptionist.update_booking_status: {'PUT', 'OPTIONS'} /api/receptionist/bookings/<int:booking_id>/status
+receptionist.add_finance_entry: {'OPTIONS', 'POST'} /api/receptionist/finance
+receptionist.get_finance_entries: {'OPTIONS', 'GET', 'HEAD'} /api/receptionist/finance
+receptionist.add_camp_budget: {'OPTIONS', 'POST'} /api/receptionist/camp-budget
+receptionist.get_camp_budgets: {'OPTIONS', 'GET', 'HEAD'} /api/receptionist/camp-budget
+receptionist.add_camp_patient: {'OPTIONS', 'POST'} /api/receptionist/camp-patient
+receptionist.get_camp_patients: {'OPTIONS', 'GET', 'HEAD'} /api/receptionist/camp-patient
+receptionist.get_upcoming_camps: {'OPTIONS', 'GET', 'HEAD'} /api/receptionist/upcoming-camps
+receptionist.get_invoice: {'OPTIONS', 'GET', 'HEAD'} /api/receptionist/bookings/<int:booking_id>/invoice
+technician.claim_appointment: {'OPTIONS', 'PATCH'} /api/technician/appointments/<int:appointment_id>/claim
+technician.dashboard: {'OPTIONS', 'GET', 'HEAD'} /api/technician/dashboard
+technician.dashboard_patients_today: {'OPTIONS', 'GET', 'HEAD'} /api/technician/dashboard/patients-today
+technician.dashboard_tests_today: {'OPTIONS', 'GET', 'HEAD'} /api/technician/dashboard/tests-today
+technician.dashboard_completed_today: {'OPTIONS', 'GET', 'HEAD'} /api/technician/dashboard/completed-today
+technician.dashboard_pending_today: {'OPTIONS', 'GET', 'HEAD'} /api/technician/dashboard/pending-today
+technician.dashboard_invoices_today: {'OPTIONS', 'GET', 'HEAD'} /api/technician/dashboard/invoices-today
+technician.dashboard_revenue_today: {'OPTIONS', 'GET', 'HEAD'} /api/technician/dashboard/revenue-today
+technician.register_patient: {'OPTIONS', 'POST'} /api/technician/patients
+technician.search_patients: {'OPTIONS', 'GET', 'HEAD'} /api/technician/patients
+technician.get_patient_booking: {'OPTIONS', 'GET', 'HEAD'} /api/technician/patients/<int:patient_id>/pending-booking
+technician.get_patient_bookings: {'OPTIONS', 'GET', 'HEAD'} /api/technician/patients/<int:patient_id>/bookings
+technician.get_all_patient_bookings: {'OPTIONS', 'GET', 'HEAD'} /api/technician/patients/<int:patient_id>/all-bookings
+technician.get_tests: {'OPTIONS', 'GET', 'HEAD'} /api/technician/tests
+technician.create_booking: {'OPTIONS', 'POST'} /api/technician/bookings
+technician.tests_queue: {'OPTIONS', 'GET', 'HEAD'} /api/technician/tests-queue
+technician.collect_sample: {'OPTIONS', 'POST'} /api/technician/samples
+technician.get_booking_tests: {'OPTIONS', 'GET', 'HEAD'} /api/technician/bookings/<int:booking_id>/tests
+technician.save_report: {'OPTIONS', 'POST'} /api/technician/reports
+technician.list_reports: {'OPTIONS', 'GET', 'HEAD'} /api/technician/reports
+technician.upload_report_file: {'PUT', 'OPTIONS'} /api/technician/reports/<int:report_id>/upload
+technician.get_invoice: {'OPTIONS', 'GET', 'HEAD'} /api/technician/bookings/<int:booking_id>/invoice
+technician.get_appointment_result: {'OPTIONS', 'GET', 'HEAD'} /api/technician/appointments/<int:appointment_id>/result
+technician.submit_appointment_result: {'OPTIONS', 'POST'} /api/technician/appointments/<int:appointment_id>/result
+technician.update_booking_tests: {'PUT', 'OPTIONS'} /api/technician/bookings/<int:booking_id>/tests
+technician.pay_booking: {'OPTIONS', 'PATCH'} /api/technician/bookings/<int:booking_id>/pay
+admin.dashboard: {'OPTIONS', 'GET', 'HEAD'} /api/admin/dashboard
+admin.get_patients: {'OPTIONS', 'GET', 'HEAD'} /api/admin/patients
+admin.get_revenue: {'OPTIONS', 'GET', 'HEAD'} /api/admin/revenue
+admin.get_completed_tests: {'OPTIONS', 'GET', 'HEAD'} /api/admin/completed-tests
+admin.get_pending_tests: {'OPTIONS', 'GET', 'HEAD'} /api/admin/pending-tests
+admin.get_total_tests: {'OPTIONS', 'GET', 'HEAD'} /api/admin/total-tests
+admin.list_tests: {'OPTIONS', 'GET', 'HEAD'} /api/admin/tests
+admin.create_test: {'OPTIONS', 'POST'} /api/admin/tests
+admin.update_test: {'PUT', 'OPTIONS'} /api/admin/tests/<int:test_id>
+admin.delete_test: {'OPTIONS', 'DELETE'} /api/admin/tests/<int:test_id>
+admin.list_laboratories: {'OPTIONS', 'GET', 'HEAD'} /api/admin/laboratories
+admin.create_laboratory: {'OPTIONS', 'POST'} /api/admin/laboratories
+admin.update_laboratory: {'PUT', 'OPTIONS'} /api/admin/laboratories/<int:lab_id>
+admin.delete_laboratory: {'OPTIONS', 'DELETE'} /api/admin/laboratories/<int:lab_id>
+admin.list_users: {'OPTIONS', 'GET', 'HEAD'} /api/admin/users
+admin.create_user: {'OPTIONS', 'POST'} /api/admin/users
+admin.update_user: {'PUT', 'OPTIONS'} /api/admin/users/<int:user_id>
+admin.delete_user: {'OPTIONS', 'DELETE'} /api/admin/users/<int:user_id>
+admin.search_patients: {'OPTIONS', 'GET', 'HEAD'} /api/admin/patients/search
+admin.get_patient_details: {'OPTIONS', 'GET', 'HEAD'} /api/admin/patients/<int:patient_id>/details
+admin.get_report_details: {'OPTIONS', 'GET', 'HEAD'} /api/admin/reports/<int:report_id>
+admin.get_patient_payments: {'OPTIONS', 'GET', 'HEAD'} /api/admin/payments/patient/<int:patient_id>
+admin.get_invoice: {'OPTIONS', 'GET', 'HEAD'} /api/admin/bookings/<int:booking_id>/invoice
+login: {'OPTIONS', 'POST'} /api/login
+me: {'OPTIONS', 'GET', 'HEAD'} /api/me
+==========================
+
+
+=== Registered Routes ===
+static: {'GET', 'HEAD', 'OPTIONS'} /static/<path:filename>
+receptionist.dashboard: {'GET', 'HEAD', 'OPTIONS'} /api/receptionist/dashboard
+receptionist.search_patients: {'GET', 'HEAD', 'OPTIONS'} /api/receptionist/patients/search
+receptionist.register_patient: {'POST', 'OPTIONS'} /api/receptionist/patients
+receptionist.get_tests: {'GET', 'HEAD', 'OPTIONS'} /api/receptionist/tests
+receptionist.create_booking: {'POST', 'OPTIONS'} /api/receptionist/bookings
+receptionist.update_booking_status: {'PUT', 'OPTIONS'} /api/receptionist/bookings/<int:booking_id>/status
+receptionist.add_finance_entry: {'POST', 'OPTIONS'} /api/receptionist/finance
+receptionist.get_finance_entries: {'GET', 'HEAD', 'OPTIONS'} /api/receptionist/finance
+receptionist.add_camp_budget: {'POST', 'OPTIONS'} /api/receptionist/camp-budget
+receptionist.get_camp_budgets: {'GET', 'HEAD', 'OPTIONS'} /api/receptionist/camp-budget
+receptionist.add_camp_patient: {'POST', 'OPTIONS'} /api/receptionist/camp-patient
+receptionist.get_camp_patients: {'GET', 'HEAD', 'OPTIONS'} /api/receptionist/camp-patient
+receptionist.get_upcoming_camps: {'GET', 'HEAD', 'OPTIONS'} /api/receptionist/upcoming-camps
+receptionist.get_invoice: {'GET', 'HEAD', 'OPTIONS'} /api/receptionist/bookings/<int:booking_id>/invoice
+technician.claim_appointment: {'PATCH', 'OPTIONS'} /api/technician/appointments/<int:appointment_id>/claim
+technician.dashboard: {'GET', 'HEAD', 'OPTIONS'} /api/technician/dashboard
+technician.dashboard_patients_today: {'GET', 'HEAD', 'OPTIONS'} /api/technician/dashboard/patients-today
+technician.dashboard_tests_today: {'GET', 'HEAD', 'OPTIONS'} /api/technician/dashboard/tests-today
+technician.dashboard_completed_today: {'GET', 'HEAD', 'OPTIONS'} /api/technician/dashboard/completed-today
+technician.dashboard_pending_today: {'GET', 'HEAD', 'OPTIONS'} /api/technician/dashboard/pending-today
+technician.dashboard_invoices_today: {'GET', 'HEAD', 'OPTIONS'} /api/technician/dashboard/invoices-today
+technician.dashboard_revenue_today: {'GET', 'HEAD', 'OPTIONS'} /api/technician/dashboard/revenue-today
+technician.register_patient: {'POST', 'OPTIONS'} /api/technician/patients
+technician.search_patients: {'GET', 'HEAD', 'OPTIONS'} /api/technician/patients
+technician.get_patient_booking: {'GET', 'HEAD', 'OPTIONS'} /api/technician/patients/<int:patient_id>/pending-booking
+technician.get_patient_bookings: {'GET', 'HEAD', 'OPTIONS'} /api/technician/patients/<int:patient_id>/bookings
+technician.get_all_patient_bookings: {'GET', 'HEAD', 'OPTIONS'} /api/technician/patients/<int:patient_id>/all-bookings
+technician.get_tests: {'GET', 'HEAD', 'OPTIONS'} /api/technician/tests
+technician.create_booking: {'POST', 'OPTIONS'} /api/technician/bookings
+technician.tests_queue: {'GET', 'HEAD', 'OPTIONS'} /api/technician/tests-queue
+technician.collect_sample: {'POST', 'OPTIONS'} /api/technician/samples
+technician.get_booking_tests: {'GET', 'HEAD', 'OPTIONS'} /api/technician/bookings/<int:booking_id>/tests
+technician.save_report: {'POST', 'OPTIONS'} /api/technician/reports
+technician.list_reports: {'GET', 'HEAD', 'OPTIONS'} /api/technician/reports
+technician.upload_report_file: {'PUT', 'OPTIONS'} /api/technician/reports/<int:report_id>/upload
+technician.get_invoice: {'GET', 'HEAD', 'OPTIONS'} /api/technician/bookings/<int:booking_id>/invoice
+technician.get_appointment_result: {'GET', 'HEAD', 'OPTIONS'} /api/technician/appointments/<int:appointment_id>/result
+technician.submit_appointment_result: {'POST', 'OPTIONS'} /api/technician/appointments/<int:appointment_id>/result
+technician.update_booking_tests: {'PUT', 'OPTIONS'} /api/technician/bookings/<int:booking_id>/tests
+technician.pay_booking: {'PATCH', 'OPTIONS'} /api/technician/bookings/<int:booking_id>/pay
+admin.dashboard: {'GET', 'HEAD', 'OPTIONS'} /api/admin/dashboard
+admin.get_patients: {'GET', 'HEAD', 'OPTIONS'} /api/admin/patients
+admin.get_revenue: {'GET', 'HEAD', 'OPTIONS'} /api/admin/revenue
+admin.get_completed_tests: {'GET', 'HEAD', 'OPTIONS'} /api/admin/completed-tests
+admin.get_pending_tests: {'GET', 'HEAD', 'OPTIONS'} /api/admin/pending-tests
+admin.get_total_tests: {'GET', 'HEAD', 'OPTIONS'} /api/admin/total-tests
+admin.list_tests: {'GET', 'HEAD', 'OPTIONS'} /api/admin/tests
+admin.create_test: {'POST', 'OPTIONS'} /api/admin/tests
+admin.update_test: {'PUT', 'OPTIONS'} /api/admin/tests/<int:test_id>
+admin.delete_test: {'DELETE', 'OPTIONS'} /api/admin/tests/<int:test_id>
+admin.list_laboratories: {'GET', 'HEAD', 'OPTIONS'} /api/admin/laboratories
+admin.create_laboratory: {'POST', 'OPTIONS'} /api/admin/laboratories
+admin.update_laboratory: {'PUT', 'OPTIONS'} /api/admin/laboratories/<int:lab_id>
+admin.delete_laboratory: {'DELETE', 'OPTIONS'} /api/admin/laboratories/<int:lab_id>
+admin.list_users: {'GET', 'HEAD', 'OPTIONS'} /api/admin/users
+admin.create_user: {'POST', 'OPTIONS'} /api/admin/users
+admin.update_user: {'PUT', 'OPTIONS'} /api/admin/users/<int:user_id>
+admin.delete_user: {'DELETE', 'OPTIONS'} /api/admin/users/<int:user_id>
+admin.search_patients: {'GET', 'HEAD', 'OPTIONS'} /api/admin/patients/search
+admin.get_patient_details: {'GET', 'HEAD', 'OPTIONS'} /api/admin/patients/<int:patient_id>/details
+admin.get_report_details: {'GET', 'HEAD', 'OPTIONS'} /api/admin/reports/<int:report_id>
+admin.get_patient_payments: {'GET', 'HEAD', 'OPTIONS'} /api/admin/payments/patient/<int:patient_id>
+admin.get_invoice: {'GET', 'HEAD', 'OPTIONS'} /api/admin/bookings/<int:booking_id>/invoice
+login: {'POST', 'OPTIONS'} /api/login
+me: {'GET', 'HEAD', 'OPTIONS'} /api/me
+==========================
+
+ * Serving Flask app 'app'
+ * Debug mode: on
+
+=== Registered Routes ===
+static: {'HEAD', 'OPTIONS', 'GET'} /static/<path:filename>
+receptionist.dashboard: {'HEAD', 'OPTIONS', 'GET'} /api/receptionist/dashboard
+receptionist.search_patients: {'HEAD', 'OPTIONS', 'GET'} /api/receptionist/patients/search
+receptionist.register_patient: {'POST', 'OPTIONS'} /api/receptionist/patients
+receptionist.get_tests: {'HEAD', 'OPTIONS', 'GET'} /api/receptionist/tests
+receptionist.create_booking: {'POST', 'OPTIONS'} /api/receptionist/bookings
+receptionist.update_booking_status: {'PUT', 'OPTIONS'} /api/receptionist/bookings/<int:booking_id>/status
+receptionist.add_finance_entry: {'POST', 'OPTIONS'} /api/receptionist/finance
+receptionist.get_finance_entries: {'HEAD', 'OPTIONS', 'GET'} /api/receptionist/finance
+receptionist.add_camp_budget: {'POST', 'OPTIONS'} /api/receptionist/camp-budget
+receptionist.get_camp_budgets: {'HEAD', 'OPTIONS', 'GET'} /api/receptionist/camp-budget
+receptionist.add_camp_patient: {'POST', 'OPTIONS'} /api/receptionist/camp-patient
+receptionist.get_camp_patients: {'HEAD', 'OPTIONS', 'GET'} /api/receptionist/camp-patient
+receptionist.get_upcoming_camps: {'HEAD', 'OPTIONS', 'GET'} /api/receptionist/upcoming-camps
+receptionist.get_invoice: {'HEAD', 'OPTIONS', 'GET'} /api/receptionist/bookings/<int:booking_id>/invoice
+technician.claim_appointment: {'PATCH', 'OPTIONS'} /api/technician/appointments/<int:appointment_id>/claim
+technician.dashboard: {'HEAD', 'OPTIONS', 'GET'} /api/technician/dashboard
+technician.dashboard_patients_today: {'HEAD', 'OPTIONS', 'GET'} /api/technician/dashboard/patients-today
+technician.dashboard_tests_today: {'HEAD', 'OPTIONS', 'GET'} /api/technician/dashboard/tests-today
+technician.dashboard_completed_today: {'HEAD', 'OPTIONS', 'GET'} /api/technician/dashboard/completed-today
+technician.dashboard_pending_today: {'HEAD', 'OPTIONS', 'GET'} /api/technician/dashboard/pending-today
+technician.dashboard_invoices_today: {'HEAD', 'OPTIONS', 'GET'} /api/technician/dashboard/invoices-today
+technician.dashboard_revenue_today: {'HEAD', 'OPTIONS', 'GET'} /api/technician/dashboard/revenue-today
+technician.register_patient: {'POST', 'OPTIONS'} /api/technician/patients
+technician.search_patients: {'HEAD', 'OPTIONS', 'GET'} /api/technician/patients
+technician.get_patient_booking: {'HEAD', 'OPTIONS', 'GET'} /api/technician/patients/<int:patient_id>/pending-booking
+technician.get_patient_bookings: {'HEAD', 'OPTIONS', 'GET'} /api/technician/patients/<int:patient_id>/bookings
+technician.get_all_patient_bookings: {'HEAD', 'OPTIONS', 'GET'} /api/technician/patients/<int:patient_id>/all-bookings
+technician.get_tests: {'HEAD', 'OPTIONS', 'GET'} /api/technician/tests
+technician.create_booking: {'POST', 'OPTIONS'} /api/technician/bookings
+technician.tests_queue: {'HEAD', 'OPTIONS', 'GET'} /api/technician/tests-queue
+technician.collect_sample: {'POST', 'OPTIONS'} /api/technician/samples
+technician.get_booking_tests: {'HEAD', 'OPTIONS', 'GET'} /api/technician/bookings/<int:booking_id>/tests
+technician.save_report: {'POST', 'OPTIONS'} /api/technician/reports
+technician.list_reports: {'HEAD', 'OPTIONS', 'GET'} /api/technician/reports
+technician.upload_report_file: {'PUT', 'OPTIONS'} /api/technician/reports/<int:report_id>/upload
+technician.get_invoice: {'HEAD', 'OPTIONS', 'GET'} /api/technician/bookings/<int:booking_id>/invoice
+technician.get_appointment_result: {'HEAD', 'OPTIONS', 'GET'} /api/technician/appointments/<int:appointment_id>/result
+technician.submit_appointment_result: {'POST', 'OPTIONS'} /api/technician/appointments/<int:appointment_id>/result
+technician.update_booking_tests: {'PUT', 'OPTIONS'} /api/technician/bookings/<int:booking_id>/tests
+technician.pay_booking: {'PATCH', 'OPTIONS'} /api/technician/bookings/<int:booking_id>/pay
+admin.dashboard: {'HEAD', 'OPTIONS', 'GET'} /api/admin/dashboard
+admin.get_patients: {'HEAD', 'OPTIONS', 'GET'} /api/admin/patients
+admin.get_revenue: {'HEAD', 'OPTIONS', 'GET'} /api/admin/revenue
+admin.get_completed_tests: {'HEAD', 'OPTIONS', 'GET'} /api/admin/completed-tests
+admin.get_pending_tests: {'HEAD', 'OPTIONS', 'GET'} /api/admin/pending-tests
+admin.get_total_tests: {'HEAD', 'OPTIONS', 'GET'} /api/admin/total-tests
+admin.list_tests: {'HEAD', 'OPTIONS', 'GET'} /api/admin/tests
+admin.create_test: {'POST', 'OPTIONS'} /api/admin/tests
+admin.update_test: {'PUT', 'OPTIONS'} /api/admin/tests/<int:test_id>
+admin.delete_test: {'DELETE', 'OPTIONS'} /api/admin/tests/<int:test_id>
+admin.list_laboratories: {'HEAD', 'OPTIONS', 'GET'} /api/admin/laboratories
+admin.create_laboratory: {'POST', 'OPTIONS'} /api/admin/laboratories
+admin.update_laboratory: {'PUT', 'OPTIONS'} /api/admin/laboratories/<int:lab_id>
+admin.delete_laboratory: {'DELETE', 'OPTIONS'} /api/admin/laboratories/<int:lab_id>
+admin.list_users: {'HEAD', 'OPTIONS', 'GET'} /api/admin/users
+admin.create_user: {'POST', 'OPTIONS'} /api/admin/users
+admin.update_user: {'PUT', 'OPTIONS'} /api/admin/users/<int:user_id>
+admin.delete_user: {'DELETE', 'OPTIONS'} /api/admin/users/<int:user_id>
+admin.search_patients: {'HEAD', 'OPTIONS', 'GET'} /api/admin/patients/search
+admin.get_patient_details: {'HEAD', 'OPTIONS', 'GET'} /api/admin/patients/<int:patient_id>/details
+admin.get_report_details: {'HEAD', 'OPTIONS', 'GET'} /api/admin/reports/<int:report_id>
+admin.get_patient_payments: {'HEAD', 'OPTIONS', 'GET'} /api/admin/payments/patient/<int:patient_id>
+admin.get_invoice: {'HEAD', 'OPTIONS', 'GET'} /api/admin/bookings/<int:booking_id>/invoice
+login: {'POST', 'OPTIONS'} /api/login
+me: {'HEAD', 'OPTIONS', 'GET'} /api/me
+==========================
+

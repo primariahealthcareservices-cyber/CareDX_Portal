@@ -1,18 +1,20 @@
 from flask import Blueprint, request, jsonify, current_app
 from models import db, Patient, Test, Booking, BookingItem, Sample, Report, User, Payment
 from decorators import role_required
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, text
 from datetime import datetime, date
 import json
 import re
 
 technician_bp = Blueprint('technician', __name__, url_prefix='/technician')
 
+
 # ---------- Helper to generate sample ID ----------
 def generate_sample_id():
     last = Sample.query.order_by(Sample.id.desc()).first()
     next_num = (last.id + 1) if last else 1
     return f"S-{datetime.now().strftime('%Y')}-{next_num:04d}"
+
 
 # ---------- Claim an unassigned/reassign-to-self booking ----------
 @technician_bp.route('/appointments/<int:appointment_id>/claim', methods=['PATCH'])
@@ -22,7 +24,6 @@ def claim_appointment(appointment_id):
     if not booking:
         return jsonify({'message': 'Booking not found'}), 404
 
-    # Allow claiming if unassigned, or reassigning if already yours / you're an admin.
     if booking.assigned_to is not None and booking.assigned_to != request.user.id and request.user.role.value != 'ADMIN':
         return jsonify({'message': 'This booking is already claimed by another technician'}), 409
 
@@ -34,12 +35,14 @@ def claim_appointment(appointment_id):
         'booking_id': booking.id,
         'assigned_to': booking.assigned_to
     }), 200
-# ---------- Dashboard ----------
+
+
 # ---------- Dashboard ----------
 def _scope_bookings(query, user, is_admin):
     if not is_admin:
         query = query.filter(Booking.assigned_to == user.id)
     return query
+
 
 @technician_bp.route('/dashboard', methods=['GET'])
 @role_required(['TECHNICIAN', 'ADMIN'])
@@ -54,23 +57,19 @@ def dashboard():
         except ValueError:
             pass
 
-    # ---- Today's Patients ----
     today_patients = Patient.query.filter(func.date(Patient.created_at) == target_date).count()
 
-    # ---- Today's bookings (scoped to technician unless admin) ----
     bookings_q = _scope_bookings(
         Booking.query.filter(func.date(Booking.booking_date) == target_date), user, is_admin
     )
     booking_ids_today = [b.id for b in bookings_q.all()]
 
-    # ---- Today's Tests ----
     items_today = []
     if booking_ids_today:
         items_today = BookingItem.query.filter(BookingItem.booking_id.in_(booking_ids_today)).all()
     today_tests = len(items_today)
     item_ids_today = [i.id for i in items_today]
 
-    # ---- Tests Completed Today (report saved/updated today, for items booked today) ----
     completed_item_ids = set()
     if item_ids_today:
         reports = Report.query.filter(
@@ -81,7 +80,6 @@ def dashboard():
     completed_tests = len(completed_item_ids)
     pending_tests = max(today_tests - completed_tests, 0)
 
-    # ---- Today's Invoices / Revenue (from Payment log) ----
     payments_q = Payment.query.filter(func.date(Payment.paid_at) == target_date)
     if not is_admin:
         payments_q = payments_q.join(Booking).filter(Booking.assigned_to == user.id)
@@ -247,6 +245,8 @@ def _parse_date_arg():
         except ValueError:
             pass
     return date.today()
+
+
 # ---------- Register Patient ----------
 @technician_bp.route('/patients', methods=['POST'])
 @role_required(['TECHNICIAN', 'ADMIN'])
@@ -276,7 +276,8 @@ def register_patient():
         id_proof_number=data.get('id_proof_number') or None,
         referral_source=data.get('referral_source') or None,
         referral_doctor=data.get('referral_doctor') or None,
-        username=data.get('username') or None
+        username=data.get('username') or None,
+        created_at=datetime.now()  # <-- ALWAYS FORCE LOCAL TIME HERE
     )
 
     if data.get('password'):
@@ -294,6 +295,9 @@ def register_patient():
 @role_required(['TECHNICIAN', 'ADMIN'])
 def search_patients():
     search = request.args.get('search', '').strip()
+    start_date = request.args.get('start_date', '').strip()
+    end_date = request.args.get('end_date', '').strip()
+
     query = Patient.query
 
     if search:
@@ -306,7 +310,34 @@ def search_patients():
             )
         )
 
-    patients = query.order_by(Patient.created_at.desc()).all()
+    # Filter by registration date (Patient.created_at).
+    if start_date or end_date:
+        query = query.filter(Patient.created_at.isnot(None))
+
+    if start_date:
+        try:
+            sd = datetime.strptime(start_date, '%Y-%m-%d').date()
+            query = query.filter(func.date(Patient.created_at) >= sd)
+        except ValueError:
+            current_app.logger.warning(f"Bad start_date: {start_date}")
+
+    if end_date:
+        try:
+            ed = datetime.strptime(end_date, '%Y-%m-%d').date()
+            query = query.filter(func.date(Patient.created_at) <= ed)
+        except ValueError:
+            current_app.logger.warning(f"Bad end_date: {end_date}")
+
+    try:
+        patients = query.order_by(Patient.created_at.desc().nullslast()).all()
+    except Exception:
+        patients = query.order_by(Patient.created_at.desc()).all()
+
+    current_app.logger.info(
+        f"search_patients: search={search!r} start={start_date!r} "
+        f"end={end_date!r} → {len(patients)} rows"
+    )
+
     return jsonify([p.to_dict() for p in patients])
 
 
@@ -394,13 +425,14 @@ def get_all_patient_bookings(patient_id):
         tests = []
         for item in items:
             tests.append({
-    'id': item.id,
-    'test_id': item.test_id,   # ← add this
-    'test_name': item.test.test_name if item.test else 'Unknown',
-    'rate': float(item.rate) if item.rate is not None else 0,
-    'discount': float(item.discount) if item.discount is not None else 0,
-    'final_price': float(item.final_price) if item.final_price is not None else 0
-})
+                'id': item.id,
+                'test_id': item.test_id,
+                'test_name': item.test.test_name if item.test else 'Unknown',
+                'parameters': item.test.parameters if item.test else None,
+                'rate': float(item.rate) if item.rate is not None else 0,
+                'discount': float(item.discount) if item.discount is not None else 0,
+                'final_price': float(item.final_price) if item.final_price is not None else 0
+            })
         result.append({
             'booking_id': b.id,
             'booking_date': b.booking_date.isoformat() if b.booking_date else None,
@@ -588,7 +620,6 @@ def collect_sample():
     }), 201
 
 
-# ---------- Reporting ----------
 @technician_bp.route('/bookings/<int:booking_id>/tests', methods=['GET'])
 @role_required(['TECHNICIAN', 'ADMIN'])
 def get_booking_tests(booking_id):
@@ -605,6 +636,7 @@ def get_booking_tests(booking_id):
         result.append({
             'booking_item_id': item.id,
             'test_name': item.test.test_name if item.test else None,
+            'parameters': item.test.parameters if item.test else None,
             'rate': float(item.rate),
             'discount': float(item.discount),
             'final_price': float(item.final_price),
@@ -651,19 +683,6 @@ def save_report():
     db.session.commit()
     return jsonify({'message': 'Report saved', 'report_id': report.id, 'status': report.status}), 200
 
-
-# ===================================================================
-# Replace EVERYTHING from "@technician_bp.route('/reports', methods=['GET'])"
-# (the list_reports route) down to the end of your current file with
-# this block. It fixes:
-#   1. list_reports — was missing its remaining filters, ordering, and
-#      the return statement entirely (Flask would 500 on every call).
-#   2. submit_appointment_result — was missing its return, causing
-#      "did not return a valid response".
-#   3. pay_booking — had literal "..." placeholders and a duplicated,
-#      orphaned except block after the function had already ended,
-#      which is an outright SyntaxError (app wouldn't even start).
-# ===================================================================
 
 @technician_bp.route('/reports', methods=['GET'])
 @role_required(['TECHNICIAN', 'ADMIN'])
@@ -797,6 +816,8 @@ def submit_appointment_result(appointment_id):
     booking.status = 'Processing'
     db.session.commit()
     return jsonify({'message': 'Result saved successfully'}), 200
+
+
 @technician_bp.route('/bookings/<int:booking_id>/tests', methods=['PUT'])
 @role_required(['TECHNICIAN', 'ADMIN'])
 def update_booking_tests(booking_id):
@@ -810,14 +831,11 @@ def update_booking_tests(booking_id):
         if not booking:
             return jsonify({'message': 'Booking not found'}), 404
 
-        # ---- Delete old items ----
         old_items = BookingItem.query.filter_by(booking_id=booking.id).all()
         for item in old_items:
-            # Delete reports
             Report.query.filter_by(booking_item_id=item.id).delete()
             db.session.delete(item)
 
-        # ---- Add new items ----
         total = 0
         for item in test_items:
             test = Test.query.get(item.get('test_id'))
@@ -836,7 +854,6 @@ def update_booking_tests(booking_id):
             )
             db.session.add(bi)
 
-        # ---- Update booking totals ----
         booking.total_amount = total
         booking.discount = sum(t.get('discount', 0) for t in test_items)
         booking.balance = max(total - paid_amount, 0)
@@ -857,10 +874,13 @@ def update_booking_tests(booking_id):
         import traceback
         traceback.print_exc()
         return jsonify({'message': f'Server error: {str(e)}'}), 500
+
+
 # ---------- Payment ----------
 @technician_bp.route('/bookings/<int:booking_id>/pay', methods=['PATCH'])
 @role_required(['TECHNICIAN', 'ADMIN'])
 def pay_booking(booking_id):
+    import traceback
     try:
         data = request.json
         if not data:
@@ -887,10 +907,14 @@ def pay_booking(booking_id):
 
         new_paid = already_paid + amount
         if new_paid > total:
-            new_paid = total  # don't allow overpayment to blow past total
+            new_paid = total
 
         booking.paid_amount = new_paid
-        booking.balance = max(total - new_paid, 0.0)
+        booking.balance = total - new_paid
+
+        if booking.balance < 0:
+            booking.balance = 0.0
+
         if payment_mode:
             booking.payment_mode = payment_mode
 
@@ -907,6 +931,8 @@ def pay_booking(booking_id):
         db.session.add(payment)
         db.session.commit()
 
+        current_app.logger.info(f"Payment added: booking={booking_id}, amount={amount}, new_paid={new_paid}, balance={booking.balance}")
+
         return jsonify({
             'message': 'Payment recorded',
             'booking_id': booking.id,
@@ -917,8 +943,6 @@ def pay_booking(booking_id):
         }), 200
 
     except Exception as e:
-        import traceback
-        traceback.print_exc()
-        current_app.logger.error(f'Payment error: {e}')
         db.session.rollback()
-        return jsonify({'message': f'Server error: {str(e)}'}), 500
+        current_app.logger.error(f"Payment error: {traceback.format_exc()}")
+        return jsonify({'message': f'Server error: {str(e)}'}), 500     

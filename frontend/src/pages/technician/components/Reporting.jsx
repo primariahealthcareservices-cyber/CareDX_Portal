@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   searchPatientsAsTechnician,
   getAllPatientBookings,
@@ -9,37 +9,87 @@ import './Reporting.css';
 
 const signatureSrc = `${window.location.origin}/signature.jpeg`;
 
-// ─── Helper: load/save recent patients ──────────────────────────
-const RECENT_KEY = 'recentPatients_technician';
-const MAX_RECENT = 10;
+// ─── Date Helpers ───────────────────────────────────────────────
+const toYMD = (d) => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
 
-const loadRecentPatients = () => {
-  try {
-    const data = localStorage.getItem(RECENT_KEY);
-    return data ? JSON.parse(data) : [];
-  } catch {
-    return [];
+const startOfWeek = (d) => {
+  const day = d.getDay();
+  const diff = (day + 6) % 7;
+  const s = new Date(d);
+  s.setDate(s.getDate() - diff);
+  s.setHours(0, 0, 0, 0);
+  return s;
+};
+
+const DATE_PRESETS = [
+  { key: 'today', label: 'Today' },
+  { key: 'yesterday', label: 'Yesterday' },
+  { key: 'week', label: 'This Week' },
+  { key: 'month', label: 'This Month' },
+  { key: 'custom', label: 'Custom Range' },
+];
+
+const computeRange = (preset, customStart, customEnd) => {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  switch (preset) {
+    case 'today':
+      return { start: toYMD(today), end: toYMD(today) };
+    case 'yesterday': {
+      const y = new Date(today);
+      y.setDate(y.getDate() - 1);
+      return { start: toYMD(y), end: toYMD(y) };
+    }
+    case 'week':
+      return { start: toYMD(startOfWeek(today)), end: toYMD(today) };
+    case 'month': {
+      const m = new Date(today.getFullYear(), today.getMonth(), 1);
+      return { start: toYMD(m), end: toYMD(today) };
+    }
+    case 'custom':
+      return { start: customStart || '', end: customEnd || '' };
+    default:
+      return { start: '', end: '' };
   }
 };
 
-const saveRecentPatients = (list) => {
-  try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
-  } catch {}
+const toLocalYMD = (iso) => {
+  if (!iso) return '';
+  if (typeof iso === 'string' && iso.length >= 10) {
+    return iso.slice(0, 10);
+  }
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return toYMD(d);
 };
 
-// ─── Dedupe helper ──────────────────────────────────────────────
-const dedupeArray = (arr) => Array.from(new Set(arr));
+const formatDate = (iso) => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+  });
+};
 
 const Reporting = () => {
+  // ---- Date Filter State ----
+  const [datePreset, setDatePreset] = useState('today');
+  const [customStart, setCustomStart] = useState('');
+  const [customEnd, setCustomEnd] = useState('');
+
   // ---- Patient search ----
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [isSearching, setIsSearching] = useState(false);
-
-  // ---- Recent patients ----
-  const [recentPatients, setRecentPatients] = useState(loadRecentPatients);
 
   // ---- Bookings ----
   const [bookings, setBookings] = useState([]);
@@ -52,59 +102,44 @@ const Reporting = () => {
   const [results, setResults] = useState({});
   const [savingAll, setSavingAll] = useState(false);
 
-  // ---- Reports map (booking_item_id -> report object) ----
+  // ---- Reports map ----
   const [reportsMap, setReportsMap] = useState({});
-
-  // ---- Editing state (test.id -> boolean) ----
   const [editingState, setEditingState] = useState({});
 
-  // ---- Helper: parse reference range ----
-  const parseReferenceRange = (ref) => {
-    if (!ref || typeof ref !== 'string') return null;
-    const s = ref.trim();
-    let match = s.match(/\b([\d.]+)\s*-\s*([\d.]+)\b/);
-    if (match) {
-      return { min: parseFloat(match[1]), max: parseFloat(match[2]) };
-    }
-    match = s.match(/^\s*([<>])\s*([\d.]+)\s*$/);
-    if (match) {
-      const val = parseFloat(match[2]);
-      if (match[1] === '>') return { min: val, max: Infinity };
-      if (match[1] === '<') return { min: -Infinity, max: val };
-    }
-    return null;
-  };
+  const dateRange = useMemo(
+    () => computeRange(datePreset, customStart, customEnd),
+    [datePreset, customStart, customEnd]
+  );
 
-  const getHighlightColor = (value, ref) => {
-    if (value === undefined || value === null || value === '') return '';
-    const num = parseFloat(value);
-    if (isNaN(num)) return '';
-    const range = parseReferenceRange(ref);
-    if (!range) return '';
-    if (num > range.max) return 'red';
-    if (num < range.min) return 'blue';
-    return '';
-  };
-
-  // ---- Debounced patient search ----
+  // ---- Fetch patients based on Date Filter and Search Query ----
   useEffect(() => {
-    if (!searchQuery.trim()) {
+    if (datePreset === 'custom' && (!customStart || !customEnd)) {
       setSearchResults([]);
       return;
     }
+
     setIsSearching(true);
     const timer = setTimeout(() => {
-      searchPatientsAsTechnician(searchQuery)
+      searchPatientsAsTechnician(searchQuery.trim(), dateRange.start, dateRange.end)
         .then((results) => {
-          setSearchResults(Array.isArray(results) ? results : []);
+          const list = Array.isArray(results) ? results : results?.data || [];
+          
+          const filtered = list.filter((p) => {
+            const pDate = toLocalYMD(p.created_at);
+            if (!pDate) return false;
+            if (dateRange.start && pDate < dateRange.start) return false;
+            if (dateRange.end && pDate > dateRange.end) return false;
+            return true;
+          });
+          
+          setSearchResults(filtered);
           setIsSearching(false);
         })
         .catch(() => setIsSearching(false));
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchQuery]);
+  }, [searchQuery, datePreset, customStart, customEnd, dateRange.start, dateRange.end]);
 
-  // ---- Fetch existing reports for a patient ----
   const fetchReportsForPatient = async (patientId) => {
     try {
       const res = await listReports({ patient_id: patientId });
@@ -123,11 +158,9 @@ const Reporting = () => {
     }
   };
 
-  // ---- Select patient → fetch bookings and reports ----
   const handlePatientSelect = async (patient) => {
     setSelectedPatient(patient);
     setSearchQuery('');
-    setSearchResults([]);
     setError('');
     setSuccess('');
     setBookings([]);
@@ -135,14 +168,6 @@ const Reporting = () => {
     setResults({});
     setEditingState({});
     setLoading(true);
-
-    // Add to recent patients
-    setRecentPatients((prev) => {
-      const filtered = prev.filter((p) => p.id !== patient.id);
-      const updated = [patient, ...filtered].slice(0, MAX_RECENT);
-      saveRecentPatients(updated);
-      return updated;
-    });
 
     try {
       const [bookingsRes, reportsMap] = await Promise.all([
@@ -161,7 +186,7 @@ const Reporting = () => {
           b.tests.forEach((t) => {
             const report = reportsMap[t.id];
             init[t.id] = {};
-            const fields = getTestFields(t.test_name);
+            const fields = getTestFields(t);
             fields.forEach((f) => {
               if (report && report.result_data && report.result_data[f.key] !== undefined) {
                 init[t.id][f.key] = report.result_data[f.key] || '';
@@ -197,7 +222,6 @@ const Reporting = () => {
     setSuccess('');
   };
 
-  // ---- Handle result changes ----
   const handleResultChange = (testId, field, value) => {
     setResults((prev) => ({
       ...prev,
@@ -205,15 +229,10 @@ const Reporting = () => {
     }));
   };
 
-  // ---- Toggle edit mode ----
   const toggleEdit = (testId) => {
-    setEditingState((prev) => ({
-      ...prev,
-      [testId]: !prev[testId],
-    }));
+    setEditingState((prev) => ({ ...prev, [testId]: !prev[testId] }));
   };
 
-  // ---- Save a single report ----
   const saveSingleReport = async (test, status) => {
     try {
       const reportData = {
@@ -224,14 +243,8 @@ const Reporting = () => {
       };
       const res = await saveReport(reportData);
       const newReport = res.data || { id: res.report_id, ...reportData };
-      setReportsMap((prev) => ({
-        ...prev,
-        [test.id]: newReport,
-      }));
-      setEditingState((prev) => ({
-        ...prev,
-        [test.id]: false,
-      }));
+      setReportsMap((prev) => ({ ...prev, [test.id]: newReport }));
+      setEditingState((prev) => ({ ...prev, [test.id]: false }));
       setSuccess(`✅ ${test.test_name} saved as ${status}.`);
       setTimeout(() => setSuccess(''), 3000);
     } catch (err) {
@@ -240,7 +253,6 @@ const Reporting = () => {
     }
   };
 
-  // ---- Get all selected tests ----
   const getSelectedTests = () => {
     if (!selectedBookingOption || bookings.length === 0) return [];
     if (selectedBookingOption === 'all') {
@@ -248,20 +260,14 @@ const Reporting = () => {
       bookings.forEach((b) => (allTests = allTests.concat(b.tests)));
       return allTests;
     } else {
-      const booking = bookings.find(
-        (b) => b.booking_id === parseInt(selectedBookingOption)
-      );
+      const booking = bookings.find((b) => b.booking_id === parseInt(selectedBookingOption));
       return booking ? booking.tests : [];
     }
   };
 
-  // ---- Save all as Draft ----
   const handleSaveAllDraft = async () => {
     const tests = getSelectedTests();
-    if (!tests.length) {
-      alert('No tests to save.');
-      return;
-    }
+    if (!tests.length) return alert('No tests to save.');
     setSavingAll(true);
     setError('');
     setSuccess('');
@@ -279,10 +285,10 @@ const Reporting = () => {
     }
   };
 
-  // ---- Print a single test report ----
-  const handlePrintSingle = (test) => {
+  // ---- Print Functions ----
+  const executePrint = (tests, showLogo) => {
     if (!selectedPatient) return;
-    const html = buildPrintHtml([test], true);
+    const html = buildPrintHtml(tests, showLogo);
     const iframe = document.createElement('iframe');
     iframe.style.position = 'absolute';
     iframe.style.width = '0';
@@ -298,8 +304,61 @@ const Reporting = () => {
     iframe.contentWindow.onafterprint = () => document.body.removeChild(iframe);
   };
 
-  // ---- Helper: test field templates ----
-  const getTestFields = (testName) => {
+  const handlePrintSingle = (test, showLogo) => {
+    executePrint([test], showLogo);
+  };
+
+  const handlePrintAll = (showLogo) => {
+    const tests = getSelectedTests();
+    if (!tests.length) return alert('No tests to print.');
+    executePrint(tests, showLogo);
+  };
+
+  // ---- Helper: Reference Range & Highlighting ----
+  const parseReferenceRange = (ref) => {
+    if (!ref || typeof ref !== 'string') return null;
+    const s = ref.trim();
+    let match = s.match(/\b([\d.]+)\s*-\s*([\d.]+)\b/);
+    if (match) {
+      return { min: parseFloat(match[1]), max: parseFloat(match[2]) };
+    }
+    match = s.match(/^\s*([<>])\s*([\d.]+)\s*$/);
+    if (match) {
+      const val = parseFloat(match[2]);
+      if (match[1] === '>') return { min: val, max: Infinity };
+      if (match[1] === '<') return { min: -Infinity, max: val };
+    }
+    return null;
+  };
+
+  const getHighlightColor = (value, ref) => {
+    if (value === undefined || value === null || value === '') return '';
+    const num = parseFloat(value);
+    if (isNaN(num)) return '';
+    const range = parseReferenceRange(ref);
+    if (!range) return '';
+    if (num > range.max) return '#dc2626';
+    if (num < range.min) return '#2563eb';
+    return '';
+  };
+
+  const getTestFields = (test) => {
+    const testName = typeof test === 'string' ? test : test?.test_name;
+    if (test && test.parameters) {
+      let params = test.parameters;
+      if (typeof params === 'string') {
+        try { params = JSON.parse(params); } catch (e) { params = null; }
+      }
+      if (Array.isArray(params) && params.length > 0) {
+        return params.map((p, idx) => ({
+          key: p.name ? p.name.toLowerCase().replace(/[^a-z0-9]/g, '_') : `param_${idx}`,
+          label: p.name || `Parameter ${idx + 1}`,
+          unit: p.unit || '',
+          ref: p.reference_range || '',
+          result_type: p.result_type || 'text',
+        }));
+      }
+    }
     const templates = {
       'Basic Diabetic Profile': [
         { key: 'hba1c', label: 'Glycosylated Hemoglobin (HbA1c)', unit: '%', ref: '<6: Non Diabetic, 6-7: Good Control, 7-8: Weak Control, >8: Poor Control' },
@@ -327,7 +386,7 @@ const Reporting = () => {
         { key: 'mpv', label: 'MEAN PLATELET VOLUME', unit: 'fl', ref: '7.4 - 10.4' },
         { key: 'pdw', label: 'PLATELET DISTRIBUTION WIDTH', unit: 'fl', ref: '10.0 - 14.0' },
         { key: 'pct', label: 'PLATELET CRIT', unit: '%', ref: '0.10 - 0.28' },
-        { key: 'lpcr', label: 'LARGE PLATELET CONCENTRATION RATIO', unit: '', ref: '' },
+        { key: 'lpcr', label: 'LARGE PLATELET CONCENTRATION RATIO', unit: '—', ref: '—' },
       ],
       Dengue: [
         { key: 'igg', label: 'IgG', unit: '', ref: '' },
@@ -387,16 +446,12 @@ const Reporting = () => {
         { key: 'pf', label: 'PLASMODIUM FALCIPARUM "PF"', unit: '', ref: '' },
         { key: 'pv', label: 'PLASMODIUM VIVAX "PV"', unit: '', ref: '' },
       ],
-      'Fasting Blood Sugar': [
-        { key: 'fbs', label: 'FASTING BLOOD SUGAR', unit: 'mgs%', ref: '70-120' },
-      ],
+      'Fasting Blood Sugar': [{ key: 'fbs', label: 'FASTING BLOOD SUGAR', unit: 'mgs%', ref: '70-120' }],
       'FBS,PPBS': [
         { key: 'fbs', label: 'FASTING BLOOD SUGAR', unit: 'mgS%', ref: '70-120' },
         { key: 'ppbs', label: 'POST PRANDIAL BLOOD SUGAR', unit: 'mgS%', ref: '80-140' },
       ],
-      'Random Blood Sugar': [
-        { key: 'rbs', label: 'RANDOM BLOOD SUGAR', unit: 'mg/dL', ref: '70-140' },
-      ],
+      'Random Blood Sugar': [{ key: 'rbs', label: 'RANDOM BLOOD SUGAR', unit: 'mg/dL', ref: '70-140' }],
       'Serum Proteins': [
         { key: 'total_proteins', label: 'TOTAL PROTEINS', unit: 'mg/dL', ref: '6.4-8.3' },
         { key: 'albumin', label: 'ALBUMIN (BROMOCRESOL GREEN)', unit: 'mg/dL', ref: '3.5-5.0' },
@@ -441,63 +496,74 @@ const Reporting = () => {
     return templates[testName] || [{ key: 'result', label: 'Result', unit: '', ref: '' }];
   };
 
-  // ---- Escape helper ----
   const escapeHtml = (val) =>
     String(val ?? '').replace(/[&<>"']/g, (c) => {
       const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
       return map[c];
     });
 
-  // ---- Build print HTML ----
-  const buildPrintHtml = (tests, showHeader = true) => {
+  const buildPrintHtml = (tests, showLogo) => {
     const headerSrc = `${window.location.origin}/header.png`;
     const signatureSrc = `${window.location.origin}/signature.jpeg`;
+    
+    const pages = tests.map((test) => {
+      const allFields = getTestFields(test);
+      
+      // FIX: Only include fields that actually have a value entered in the results state
+      const filledFields = allFields.filter((f) => {
+        const val = results[test.id]?.[f.key];
+        return val !== undefined && val !== null && String(val).trim() !== '';
+      });
 
-    const pages = tests
-      .map((test) => {
-        const fields = getTestFields(test.test_name);
-        const isMalariaOrDengue = test.test_name === 'Malaria' || test.test_name === 'Dengue';
-        const rows = fields
-          .map((f) => {
-            const value = results[test.id]?.[f.key] || '';
-            const color = getHighlightColor(value, f.ref);
-            const styleAttr = color ? ` style="color: ${color}; font-weight: bold;"` : '';
-            if (isMalariaOrDengue) {
-              return `
-              <tr>
-                <td>${escapeHtml(f.label)}</td>
-                <td${styleAttr}>${escapeHtml(value)}</td>
-              </tr>
-            `;
-            } else {
-              return `
-              <tr>
-                <td>${escapeHtml(f.label)}</td>
-                <td${styleAttr}>${escapeHtml(value)}</td>
-                <td>${escapeHtml(f.unit)}</td>
-                <td>${escapeHtml(f.ref)}</td>
-              </tr>
-            `;
-            }
-          })
-          .join('');
+      // If absolutely NO values are entered for this test, fallback to all fields
+      // (or you could skip the page entirely. I'll fallback to all to prevent a blank page)
+      const displayFields = filledFields.length > 0 ? filledFields : allFields;
 
-        let headerRow;
+      const isMalariaOrDengue = test.test_name === 'Malaria' || test.test_name === 'Dengue';
+      
+      const rows = displayFields.map((f) => {
+        const value = results[test.id]?.[f.key] || '';
+        const color = getHighlightColor(value, f.ref);
+        const styleAttr = color ? ` style="color: ${color} !important; font-weight: bold;"` : '';
         if (isMalariaOrDengue) {
-          headerRow = `<tr><th>Investigation</th><th>Result</th></tr>`;
+          return `<tr><td>${escapeHtml(f.label)}</td><td${styleAttr}>${escapeHtml(value)}</td></tr>`;
         } else {
-          headerRow = `<tr><th>Investigation</th><th>Result</th><th>Units</th><th>Reference Range</th></tr>`;
+          return `<tr><td>${escapeHtml(f.label)}</td><td${styleAttr}>${escapeHtml(value)}</td><td>${escapeHtml(f.unit)}</td><td>${escapeHtml(f.ref)}</td></tr>`;
         }
+      }).join('');
 
-        const headerHtml = `
-          <div class="print-header">
-            ${showHeader ? `<img src="${headerSrc}" alt="CareDx Lab Report Header" />` : ''}
-          </div>
-        `;
+      let headerRow = isMalariaOrDengue 
+        ? `<tr><th>Investigation</th><th>Result</th></tr>` 
+        : `<tr><th>Investigation</th><th>Result</th><th>Units</th><th>Reference Range</th></tr>`;
 
-        return `
-          <section class="print-page">
-            ${headerHtml}
+      const headerHtml = showLogo 
+        ? `<div class="print-header"><img src="${headerSrc}" alt="CareDx Lab Report Header" /></div>` 
+        : `<div style="height: 40mm; width: 100%;"></div>`;
+
+      let tableFontSize = '18px';
+      let cellPadding = '8px 12px';
+      let lineHeight = '1.5';
+      let headingSize = '22px';
+      let headingMargin = '15px';
+
+      if (displayFields.length > 20) {
+        tableFontSize = '12px';
+        cellPadding = '3px 6px';
+        lineHeight = '1.1';
+        headingSize = '16px';
+        headingMargin = '4px';
+      } else if (displayFields.length > 8) {
+        tableFontSize = '17px'; 
+        cellPadding = '6px 10px'; 
+        lineHeight = '1.3';
+        headingSize = '22px';
+        headingMargin = '12px';
+      }
+
+      return `
+        <section class="print-page" style="font-size: ${tableFontSize}; line-height: ${lineHeight};">
+          ${headerHtml}
+          <div class="page-content">
             <div class="print-patient-info">
               <p><strong>Patient:</strong> ${escapeHtml(selectedPatient.first_name)} ${escapeHtml(selectedPatient.last_name)}</p>
               <p><strong>Age / Gender:</strong> ${escapeHtml(selectedPatient.age)} / ${escapeHtml(selectedPatient.gender)}</p>
@@ -506,7 +572,7 @@ const Reporting = () => {
               <p><strong>Date:</strong> ${new Date().toLocaleDateString()}</p>
             </div>
             <div class="print-test-section">
-              <h4>${escapeHtml(test.test_name)}</h4>
+              <h4 style="font-size: ${headingSize}; margin-bottom: ${headingMargin};">${escapeHtml(test.test_name)}</h4>
               <table class="print-results-table">
                 <thead>${headerRow}</thead>
                 <tbody>${rows}</tbody>
@@ -519,10 +585,10 @@ const Reporting = () => {
                 <p>MSC. PHD (Biotechnology)</p>
               </div>
             </div>
-          </section>
-        `;
-      })
-      .join('');
+          </div>
+        </section>
+      `;
+    }).join('');
 
     return `<!DOCTYPE html>
 <html>
@@ -530,28 +596,37 @@ const Reporting = () => {
 <meta charset="utf-8" />
 <title>Lab Report - ${escapeHtml(selectedPatient.first_name)} ${escapeHtml(selectedPatient.last_name)}</title>
 <style>
-  @page { size: A4 portrait; margin: 15mm 15mm 20mm 15mm; }
+  @page { size: A4 portrait; margin: 0 !important; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: white; color: #1e293b; line-height: 1.5; }
-  .print-page { max-width: 100%; margin: 0 auto; background: white; page-break-after: always; break-after: page; }
+  html, body { margin: 0 !important; padding: 0 !important; background: white; font-family: 'Segoe UI', Roboto, Arial, sans-serif; color: #1e293b; width: 100%; -webkit-print-color-adjust: exact; }
+  
+  .print-page { max-width: 100%; width: 100%; margin: 0 auto; background: white; padding: 0 !important; page-break-after: always; break-after: page; break-inside: avoid; page-break-inside: avoid; display: flex; flex-direction: column; height: 297mm; overflow: hidden; }
   .print-page:last-child { page-break-after: auto; break-after: auto; }
-  .print-header { width: 100%; height: 120px; margin-bottom: 20px; background: #ffffff; display: flex; align-items: center; justify-content: center; }
-  .print-header img { width: 100%; height: 100%; object-fit: contain; display: block; }
-  .print-patient-info { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; font-size: 16px; margin-bottom: 20px; padding: 12px 0; border-bottom: 1px dashed #cbd5e1; }
-  .print-patient-info p { margin: 4px 0; }
+  .print-header { width: 100%; margin: 0 !important; padding: 0 !important; display: block; flex-shrink: 0; }
+  .print-header img { width: 100% !important; max-width: 100% !important; height: auto !important; display: block !important; margin: 0 !important; padding: 0 !important; }
+  
+  .page-content { padding: 5mm 15mm 30mm 15mm !important; display: flex; flex-direction: column; flex-grow: 1; }
+  
+  .print-patient-info { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 20px; font-size: 16px; margin-bottom: 15px !important; padding-bottom: 10px !important; border-bottom: 1px dashed #cbd5e1; flex-shrink: 0; }
+  .print-patient-info p { margin: 2px 0 !important; }
   .print-patient-info strong { color: #0f172a; }
-  .print-test-section { margin-bottom: 28px; }
-  .print-test-section h4 { font-size: 20px; color: #0f172a; margin: 0 0 12px 0; border-left: 4px solid #3b82f6; padding-left: 12px; }
-  .print-results-table { width: 100%; border-collapse: collapse; font-size: 15px; margin-bottom: 14px; }
-  .print-results-table th { background: #f1f5f9; color: #0f172a; font-weight: 600; text-align: left; padding: 10px 8px; border: 1px solid #e2e8f0; }
-  .print-results-table td { padding: 8px 8px; border: 1px solid #e2e8f0; vertical-align: top; }
+  
+  .print-test-section { margin-bottom: 10px !important; flex-shrink: 0; }
+  .print-test-section h4 { color: #0f172a; border-left: 4px solid #3b82f6; padding-left: 10px !important; }
+  
+  .print-results-table { width: 100%; border-collapse: collapse; margin-bottom: 10px !important; }
+  .print-results-table th { background: #f1f5f9; color: #0f172a; font-weight: 600; text-align: left; border: 1px solid #e2e8f0; padding: inherit; }
+  .print-results-table td { border: 1px solid #e2e8f0; vertical-align: top; padding: inherit; }
+  
   .print-results-table tr:nth-child(even) td { background: #fafbfc; }
-  .print-footer { margin-top: 180px; padding-top: 20px; display: flex; justify-content: flex-end; }
+  
+  .print-footer { margin-top: auto !important; padding-top: 20px !important; display: flex; justify-content: flex-end; flex-shrink: 0; }
   .signature-area { text-align: right; font-size: 16px; }
-  .signature-area p { margin: 2px 0; }
+  .signature-area p { margin: 2px 0 !important; }
   .signature-area strong { color: #0f172a; }
+  
   @media print { body { background: white; } .print-page { box-shadow: none; } }
-  @media (max-width: 600px) { .print-patient-info { grid-template-columns: 1fr; gap: 4px; } .print-results-table { font-size: 13px; } }
+  @media (max-width: 600px) { .print-patient-info { grid-template-columns: 1fr; gap: 4px; } }
 </style>
 </head>
 <body>
@@ -560,71 +635,6 @@ ${pages}
 </html>`;
   };
 
-  // ---- Print all ----
-  const handlePrintAll = () => {
-    const tests = getSelectedTests();
-    if (!tests.length) {
-      alert('No tests to print.');
-      return;
-    }
-    if (!selectedPatient) {
-      alert('No patient selected.');
-      return;
-    }
-
-    const html = buildPrintHtml(tests);
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'absolute';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = 'none';
-    document.body.appendChild(iframe);
-
-    const iframeDoc = iframe.contentWindow.document;
-    iframeDoc.open();
-    iframeDoc.write(html);
-    iframeDoc.close();
-
-    const images = iframeDoc.querySelectorAll('img');
-    let loadedCount = 0;
-    const totalImages = images.length;
-
-    if (totalImages === 0) {
-      iframe.contentWindow.focus();
-      iframe.contentWindow.print();
-    } else {
-      images.forEach((img) => {
-        if (img.complete) {
-          loadedCount++;
-          if (loadedCount === totalImages) {
-            iframe.contentWindow.focus();
-            iframe.contentWindow.print();
-          }
-        } else {
-          img.onload = () => {
-            loadedCount++;
-            if (loadedCount === totalImages) {
-              iframe.contentWindow.focus();
-              iframe.contentWindow.print();
-            }
-          };
-          img.onerror = () => {
-            loadedCount++;
-            if (loadedCount === totalImages) {
-              iframe.contentWindow.focus();
-              iframe.contentWindow.print();
-            }
-          };
-        }
-      });
-    }
-
-    iframe.contentWindow.onafterprint = () => {
-      document.body.removeChild(iframe);
-    };
-  };
-
-  // ---- Render ----
   const selectedTests = getSelectedTests();
   const hasTests = selectedTests && selectedTests.length > 0;
 
@@ -634,6 +644,62 @@ ${pages}
         <h2>📄 Reporting</h2>
         <p>Search patient, select a booking, enter test results, and generate printable reports.</p>
       </div>
+
+      {/* Date Filter Section */}
+      <section className="date-filter-section" style={{ marginBottom: '1.5rem', padding: '1rem', background: '#f9fafb', borderRadius: '8px', border: '1px solid #e5e7eb' }}>
+        <label className="section-label" style={{ display: 'block', marginBottom: '0.5rem', fontWeight: 600 }}>📅 Patient Registration Date</label>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
+          {DATE_PRESETS.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              style={{
+                padding: '0.4rem 0.8rem',
+                border: `1px solid ${datePreset === p.key ? '#2563eb' : '#d1d5db'}`,
+                background: datePreset === p.key ? '#2563eb' : '#fff',
+                color: datePreset === p.key ? '#fff' : '#374151',
+                borderRadius: '6px',
+                cursor: 'pointer',
+                fontSize: '0.9rem',
+              }}
+              onClick={() => setDatePreset(p.key)}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+
+        {datePreset === 'custom' && (
+          <div style={{ display: 'flex', gap: '1rem', marginTop: '0.5rem' }}>
+            <label style={{ display: 'flex', flexDirection: 'column', fontSize: '0.85rem' }}>
+              Start
+              <input
+                type="date"
+                value={customStart}
+                max={customEnd || undefined}
+                onChange={(e) => setCustomStart(e.target.value)}
+                style={{ padding: '0.4rem', border: '1px solid #d1d5db', borderRadius: '4px' }}
+              />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', fontSize: '0.85rem' }}>
+              End
+              <input
+                type="date"
+                value={customEnd}
+                min={customStart || undefined}
+                onChange={(e) => setCustomEnd(e.target.value)}
+                style={{ padding: '0.4rem', border: '1px solid #d1d5db', borderRadius: '4px' }}
+              />
+            </label>
+          </div>
+        )}
+
+        {dateRange.start && dateRange.end && (
+          <div style={{ fontSize: '0.85rem', color: '#6b7280', marginTop: '0.5rem' }}>
+            Showing patients registered between <strong>{dateRange.start}</strong> and <strong>{dateRange.end}</strong>
+          </div>
+        )}
+      </section>
 
       {/* Patient Selection */}
       <section className="patient-section">
@@ -658,29 +724,35 @@ ${pages}
               className="search-input"
             />
             {isSearching && <span className="search-spinner">⏳</span>}
+
             {searchResults.length > 0 && (
               <ul className="search-results">
                 {searchResults.map((p) => (
                   <li key={p.id} onClick={() => handlePatientSelect(p)}>
-                    {p.first_name} {p.last_name} ({p.patient_id}) - {p.mobile}
+                    <div className="patient-row-main">
+                      <strong>
+                        {p.first_name} {p.last_name}
+                      </strong>
+                      <span className="patient-row-id">({p.patient_id})</span>
+                    </div>
+                    <div className="patient-row-meta">
+                      📱 {p.mobile || '—'}
+                      {'  •  '}
+                      🎂 {p.age != null ? `${p.age}y` : '—'}
+                      {' / '}
+                      {p.gender || '—'}
+                      {'  •  '}
+                      📅 Reg: {formatDate(p.created_at)}
+                    </div>
                   </li>
                 ))}
               </ul>
             )}
-            {searchQuery && !isSearching && searchResults.length === 0 && (
-              <div className="no-results">No patients found</div>
-            )}
 
-            {!searchQuery && recentPatients.length > 0 && (
-              <div className="recent-patients">
-                <div className="recent-label">🕒 Recent Patients</div>
-                <ul className="recent-list">
-                  {recentPatients.map((p) => (
-                    <li key={p.id} onClick={() => handlePatientSelect(p)}>
-                      {p.first_name} {p.last_name} ({p.patient_id})
-                    </li>
-                  ))}
-                </ul>
+            {!isSearching && searchResults.length === 0 && (
+              <div className="no-results">
+                No patients registered in the selected date range
+                {searchQuery ? ' matching your search' : ''}.
               </div>
             )}
           </div>
@@ -701,14 +773,12 @@ ${pages}
                 if (e.target.value === 'all') {
                   bookings.forEach((b) => (allTests = allTests.concat(b.tests)));
                 } else {
-                  const booking = bookings.find(
-                    (b) => b.booking_id === parseInt(e.target.value)
-                  );
+                  const booking = bookings.find((b) => b.booking_id === parseInt(e.target.value));
                   if (booking) allTests = booking.tests;
                 }
                 allTests.forEach((t) => {
                   init[t.id] = {};
-                  const fields = getTestFields(t.test_name);
+                  const fields = getTestFields(t);
                   fields.forEach((f) => {
                     const report = reportsMap[t.id];
                     if (report && report.result_data && report.result_data[f.key] !== undefined) {
@@ -745,93 +815,101 @@ ${pages}
           ) : hasTests ? (
             <>
               <h3>
-                {selectedBookingOption === 'all'
-                  ? 'All Tests (Combined)'
-                  : `Tests for Booking #${selectedBookingOption}`}
+                {selectedBookingOption === 'all' ? 'All Tests (Combined)' : `Tests for Booking #${selectedBookingOption}`}
               </h3>
               {selectedTests.map((test) => {
-                const fields = getTestFields(test.test_name);
+                const fields = getTestFields(test);
                 const isMalariaOrDengue = test.test_name === 'Malaria' || test.test_name === 'Dengue';
                 const report = reportsMap[test.id];
                 const hasReport = !!report;
                 const isEditing = editingState[test.id] ?? !hasReport;
-                const reportStatus = report?.status || '';
+                const reportStatus = report?.status || 'Not Started';
+                const statusClass = hasReport ? `status-${reportStatus.toLowerCase()}` : 'status-draft';
 
                 return (
-                  <div key={test.id} className="test-entry">
-                    <div className="test-header">
-                      <h4>{test.test_name}</h4>
+                  <div key={test.id} className="test-entry" style={{ marginBottom: '2rem' }}>
+                    <div className="test-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                      <h4 style={{ margin: 0 }}>{test.test_name}</h4>
                       <div className="test-status">
-                        {hasReport && (
-                          <span className={`status-badge status-${reportStatus.toLowerCase()}`}>
-                            {reportStatus}
-                          </span>
-                        )}
-                        {!hasReport && (
-                          <span className="status-badge status-draft">Not Started</span>
-                        )}
+                        <span className={`status-badge ${statusClass}`}>{reportStatus}</span>
                       </div>
                     </div>
-                    <div className="fields-grid">
-                      {fields.map((field) => {
-                        const value = results[test.id]?.[field.key] || '';
-                        const color = getHighlightColor(value, field.ref);
-                        const inputStyle = color ? { color } : {};
-                        return (
-                          <div key={field.key} className="field-group">
-                            <label>{field.label}</label>
-                            <input
-                              type="text"
-                              value={value}
-                              onChange={(e) =>
-                                handleResultChange(test.id, field.key, e.target.value)
-                              }
-                              placeholder={`Enter ${field.label}`}
-                              style={inputStyle}
-                              disabled={!isEditing}
-                              className={!isEditing ? 'field-disabled' : ''}
-                            />
+
+                    <div style={{ overflowX: 'auto', border: '1px solid #e5e7eb', borderRadius: '8px' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem', textAlign: 'left' }}>
+                        <thead style={{ background: '#f9fafb', borderBottom: '2px solid #e5e7eb' }}>
+                          <tr>
+                            <th style={{ padding: '10px 12px', width: '35%' }}>Parameters</th>
+                            <th style={{ padding: '10px 12px', width: '25%' }}>Values</th>
                             {!isMalariaOrDengue && (
                               <>
-                                <span className="field-unit">{field.unit}</span>
-                                <small className="field-ref">{field.ref}</small>
+                                <th style={{ padding: '10px 12px', width: '15%' }}>Units</th>
+                                <th style={{ padding: '10px 12px', width: '25%' }}>Reference Range</th>
                               </>
                             )}
-                          </div>
-                        );
-                      })}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {fields.map((field) => {
+                            const value = results[test.id]?.[field.key] || '';
+                            const color = getHighlightColor(value, field.ref);
+                            return (
+                              <tr key={field.key} style={{ borderBottom: '1px solid #e5e7eb' }}>
+                                <td style={{ padding: '8px 12px', fontWeight: 500 }}>{field.label}</td>
+                                <td style={{ padding: '8px 12px' }}>
+                                  <input
+                                    type="text"
+                                    value={value}
+                                    onChange={(e) => handleResultChange(test.id, field.key, e.target.value)}
+                                    placeholder="Enter value"
+                                    style={{
+                                      width: '100%',
+                                      padding: '6px 10px',
+                                      border: '1px solid #d1d5db',
+                                      borderRadius: '4px',
+                                      color: color || 'inherit',
+                                      fontWeight: color ? 'bold' : 'normal',
+                                      backgroundColor: isEditing ? '#fff' : '#f3f4f6',
+                                      cursor: isEditing ? 'text' : 'not-allowed',
+                                    }}
+                                    disabled={!isEditing}
+                                  />
+                                </td>
+                                {!isMalariaOrDengue && (
+                                  <>
+                                    <td style={{ padding: '8px 12px', color: '#4b5563' }}>{field.unit || '—'}</td>
+                                    <td style={{ padding: '8px 12px', color: '#6b7280' }}>{field.ref || '—'}</td>
+                                  </>
+                                )}
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
                     </div>
 
-                    {/* Per‑test actions */}
-                    <div className="test-actions">
+                    <div className="test-actions" style={{ marginTop: '1rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                       {hasReport && (
-                        <button
-                          className="action-btn download-btn"
-                          onClick={() => handlePrintSingle(test)}
-                        >
-                          📄 Download
-                        </button>
+                        <>
+                          <button className="action-btn download-btn" onClick={() => handlePrintSingle(test, true)}>
+                            📄 Print with Logo
+                          </button>
+                          <button className="action-btn download-btn" style={{ background: '#f3f4f6', color: '#374151', border: '1px solid #d1d5db' }} onClick={() => handlePrintSingle(test, false)}>
+                            📄 Print without Logo
+                          </button>
+                        </>
                       )}
                       {isEditing ? (
                         <>
-                          <button
-                            className="action-btn draft-btn"
-                            onClick={() => saveSingleReport(test, 'Draft')}
-                          >
+                          <button className="action-btn draft-btn" onClick={() => saveSingleReport(test, 'Draft')}>
                             💾 Save Draft
                           </button>
-                          <button
-                            className="action-btn submit-btn"
-                            onClick={() => saveSingleReport(test, 'Pending')}
-                          >
+                          <button className="action-btn submit-btn" onClick={() => saveSingleReport(test, 'Pending')}>
                             📤 Submit
                           </button>
                         </>
                       ) : (
-                        <button
-                          className="action-btn edit-btn"
-                          onClick={() => toggleEdit(test.id)}
-                        >
+                        <button className="action-btn edit-btn" onClick={() => toggleEdit(test.id)}>
                           ✏️ Edit
                         </button>
                       )}
@@ -840,13 +918,15 @@ ${pages}
                 );
               })}
 
-              {/* ─── Global Actions: only two buttons ──────────── */}
-              <div className="global-actions">
+              <div className="global-actions" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <button onClick={handleSaveAllDraft} disabled={savingAll} className="action-btn draft-btn">
                   {savingAll ? 'Saving...' : '💾 Save All Draft'}
                 </button>
-                <button onClick={handlePrintAll} className="action-btn print-btn">
-                  📄 Download All
+                <button onClick={() => handlePrintAll(true)} className="action-btn print-btn">
+                  📄 Download All (With Logo)
+                </button>
+                <button onClick={() => handlePrintAll(false)} className="action-btn print-btn" style={{ background: '#f3f4f6', color: '#374151', border: '1px solid #d1d5db' }}>
+                  📄 Download All (No Logo)
                 </button>
               </div>
 
